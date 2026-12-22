@@ -1,0 +1,45 @@
+name: Compilar Sonic Mania Plus Mods 360
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Baixar codigo-fonte do port Xbox 360
+        shell: pwsh
+        run: |
+          git clone --recursive https://github.com src
+
+      - name: Ativar DLC Plus e Mod Loader automaticamente
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path "src" -Include *.vcxproj,*.props -Recurse | ForEach-Object {
+            $conteudo = Get-Content $_.FullName -Raw
+            $conteudo = $conteudo -replace 'RETRO_DISABLE_PLUS(=1|=ON)?;?', ''
+            $conteudo = $conteudo -replace '<PreprocessorDefinitions>', '<PreprocessorDefinitions>RETRO_MOD_LOADER=1;RETRO_REVISION=3;'
+            Set-Content -Path $_.FullName -Value $conteudo
+          }
+
+      - name: Baixar e configurar Xbox 360 SDK
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://files.catbox.moe/vsgfan.torrent" -OutFile "xdk.zip"
+          Expand-Archive -Path "xdk.zip" -DestinationPath "C:\XDK" -Force
+
+      - name: Compilar executavel XEX
+        shell: cmd
+        run: |
+          set XEDK=C:\XDK
+          set PATH=%XEDK%\bin\win32;%PATH%
+          cd src
+          for %%f in (*.sln) do (
+            msbuild "%%f" /p:Configuration=Release /p:Platform="Xbox 360" /m
+          )
+
+      - name: Disponibilizar XEX para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: SonicMania-Plus-ModLoader-360
+          path: "src/**/Release/*.xex"
